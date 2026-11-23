@@ -23,3 +23,8 @@ variable "domain_name" {
   description = "Domain name for the ALB"
   type = string
 }
+
+variable "environment" {
+  description = "deployment environment"
+  type = string
+}

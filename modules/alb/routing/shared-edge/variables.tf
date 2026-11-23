@@ -55,24 +55,17 @@ variable "alb_securitygroup_id" {
 
 }
 
-variable "traefik_port" {
+variable "tg_port" {
   description = "Port for traefik"
   type = number
-  default = 8080
 }
 
 variable "traefik_health_port" {
   description = "Port for traefik health check"
   type = number
-  default = 8080
 }
 
 variable "clustername" {
   description = "Name of cluster"
   type        = string
-}
-
-variable "certificate_arn" {
-  description = "Arn of the alb certificate"
-  type = string
 }

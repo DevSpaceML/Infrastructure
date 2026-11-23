@@ -1,13 +1,21 @@
-data "aws_ecr_repository" "selfservice" {
-  name = "dev/selfservice"
+data "aws_ecr_repository" "this" {
+  name = "dev/${var.ecr_repo}"
 }
 
 data "aws_caller_identity" "current" {}
 
+data "aws_alb" "this" {
+  arn = var.alb_arn
+}
 
-/* CloudWatch Log Group for Nginx */
-resource "aws_cloudwatch_log_group" "selfservice_nginx" {
-  name              = "/ecs/selfservice/nginx"
+locals {
+  tgname = "tg-${var.appname}"
+  tgport = var.app_port
+}
+
+/* CloudWatch Log group fargate application */
+resource "aws_cloudwatch_log_group" "this" {
+  name              = "/ecs/${var.ecr_repo}/${var.appname}"
   retention_in_days = 14
 }
 
@@ -23,9 +31,7 @@ data "aws_iam_policy_document" "ecs_task_trust" {
       type = "Service"
       identifiers = ["ecs-tasks.amazonaws.com"]
     }
-
   }
-
 }
 
 data "aws_iam_policy_document" "ecs_execution_trust" {
@@ -59,7 +65,7 @@ data "aws_iam_policy_document" "ecs_execution_permissions" {
       "ecr:GetDownloadUrlForLayer",
       "ecr:BatchGetImage",
     ]
-    resources = [data.aws_ecr_repository.selfservice.arn]
+    resources = [data.ecr_repository.this.arn]
   }
 
   statement {
@@ -72,8 +78,8 @@ data "aws_iam_policy_document" "ecs_execution_permissions" {
       "logs:DescribeLogStreams",
       "logs:DescribeLogGroups",
     ]
-    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/selfservice/nginx:*",
-                 "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/selfservice/nginx:log-stream:*"]
+    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${ecr_repo}/${appname}:*",
+                 "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${ecr_repo}/${appname}:log-stream:*"]
   }
 }
 
@@ -124,8 +130,8 @@ resource "aws_iam_role_policy" "ecs_task_policy" {
 
 /* ECS Cluster and Tasks */
 
-resource "aws_ecs_cluster" "slfsvc-cluster" {
-  name = "selfservice-app-cluster"
+resource "aws_ecs_cluster" "this" {
+  name = "${appname}-app-cluster"
 
   setting {
     name  = "containerInsights"
@@ -133,13 +139,25 @@ resource "aws_ecs_cluster" "slfsvc-cluster" {
   }
 }
 
-resource "aws_ecs_task_definition" "slfsvc-app" {
+
+/* Routing - Target Groups, Listers, Listener-Rules */
+
+resource "aws_alb_target_group" "this" {
+  name = local.tgname
+  port = local.tgport
+  protocol = var.app_protocol
+  vpc_id = var.vpc_id
+}
+
+/* Task Definition */
+
+resource "aws_ecs_task_definition" "this" {
   depends_on = [
-    aws_cloudwatch_log_group.selfservice_nginx,
+    aws_cloudwatch_log_group.this.name,
     aws_iam_role_policy_attachment.ecs_exec_managed_policy,
   ]
 
-  family                   = "selfservice-app"
+  family                   = "${var.appname}-app"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
@@ -154,14 +172,14 @@ resource "aws_ecs_task_definition" "slfsvc-app" {
 
   container_definitions = jsonencode([
     {
-      name      = "slfsvc-app"
-      image     = "${data.aws_ecr_repository.selfservice.repository_url}:20260814_1555"
+      name      = "${var.appname}-app"
+      image     = "${data.aws_ecr_repository.this.name}:${image_tag}"
       essential = true
       portMappings = [{ containerPort = 80, protocol = "tcp" }]
       logConfiguration = {
         logDriver = "awslogs"
         options = {
-          awslogs-group         = aws_cloudwatch_log_group.selfservice_nginx.name
+          awslogs-group         = aws_cloudwatch_log_group.this.name
           awslogs-region        = var.aws_region
           awslogs-stream-prefix = "slfsvc-app"
         }
@@ -170,10 +188,10 @@ resource "aws_ecs_task_definition" "slfsvc-app" {
   ])
 }
 
-resource "aws_ecs_service" "slfsvc-app" {
-  name            = "selfservice-app-service"
-  cluster         = aws_ecs_cluster.slfsvc-cluster.id
-  task_definition = aws_ecs_task_definition.slfsvc-app.arn
+resource "aws_ecs_service" "this" {
+  name            = "${var.appname}-app-service"
+  cluster         = aws_ecs_cluster.this.id
+  task_definition = aws_ecs_task_definition.this.arn
   desired_count   = 1
   launch_type     = "FARGATE"
   enable_execute_command = true
@@ -185,12 +203,15 @@ resource "aws_ecs_service" "slfsvc-app" {
   }
 
   load_balancer {
-    target_group_arn = var.target_group_arn
-    container_name   = "slfsvc-app"
+    target_group_arn = aws_alb_target_group.this.arn
+    container_name   = "${var.appname}-app"
     container_port   = 80
   }
 
 }
+
+
+
 
 
 

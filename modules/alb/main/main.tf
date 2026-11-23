@@ -20,44 +20,34 @@ data "cloudflare_zone" "this" {
   }
 }
 
-resource "aws_lb" "dev_alb" {
-  name               = "dev-shared-alb"
+resource "aws_lb" "this" {
+  name               = "${var.environment}-shared-alb"
   internal           = false
   load_balancer_type = "application"
   security_groups    = [var.alb_sg_id]
   subnets            = var.public_dev_subnet_list
 
   tags = {
-    Name        = "dev-alb"
-    Environment = "Dev"
+    Name        = "${var.environment}-shared-alb"
+    Environment = var.environment
   }
 }
 
-resource "aws_alb_target_group" "ecs-slfsvc-tg" {
-  name     = "ecs-slfsvc-tg"
-  port     = 80
-  protocol = "HTTP"
-  vpc_id   = var.vpc_id
-  target_type = "ip"
-
-  health_check {
-    path                = "/"
-    interval            = 30
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 2
-    matcher             = "200-399"
-  }
-
-  tags = {
-    Name        = "ecs-slfsvc-tg"
-    Environment = "Dev"
-  }
-  
+resource "cloudflare_dns_record" "this" {
+  zone_id = data.cloudflare_zone.this.zone_id
+  name    = "${var.domain_name}"
+  type    = "CNAME"
+  content = aws_lb.this.dns_name
+  proxied = true
+  ttl     = 1
 }
 
-resource "aws_lb_listener" "http-redirect" {
-  load_balancer_arn = aws_lb.dev_alb.arn
+
+
+/* Listeners and Rules */
+
+resource "aws_lb_listener" "http_redirect" {
+  load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
 
@@ -71,29 +61,30 @@ resource "aws_lb_listener" "http-redirect" {
   }
 }
 
-resource "aws_lb_listener" "slfsvc-listener" {
-  load_balancer_arn = aws_lb.dev_alb.arn  
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_alb.this.arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn    = var.cert_arn
+  certificate_arn   = var.cert_arn
 
   default_action {
-    type             = "fixed-response"
+    type = "fixed-response"
     fixed_response {
       content_type = "text/plain"
-      message_body = "404: Not Found"
+      message_body = "Not found"
       status_code  = "404"
     }
   }
 }
 
-resource "aws_lb_listener_rule" "slfsrv-listener-rule" {
-  listener_arn = aws_lb_listener.slfsvc-listener.arn
+resource "aws_lb_listener_rule" "this" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 100
 
   action {
     type             = "forward"
-    target_group_arn = aws_alb_target_group.ecs-slfsvc-tg.arn
+    target_group_arn = aws_lb_target_group.this.arn
   }
 
   condition {
@@ -101,13 +92,4 @@ resource "aws_lb_listener_rule" "slfsrv-listener-rule" {
       values = [var.domain_name]
     }
   }
-}
-
-resource "cloudflare_dns_record" "app" {
-  zone_id = data.cloudflare_zone.this.zone_id
-  name    = "${var.domain_name}"
-  type    = "CNAME"
-  content = aws_lb.dev_alb.dns_name
-  proxied = true
-  ttl     = 1
 }
