@@ -4,12 +4,6 @@ variable "environment" {
   default = ""
 }
 
-variable "allowed_pr_envs" {
-  description = "List of allowed environments for PR deployments"
-  type        = list(string)
-  default     = ["dev", "qa"]
-}
-
 variable "projectname" {
   description = "EKS project name"
   type = string
@@ -49,23 +43,39 @@ variable "alb_arn" {
   type = string
 }
 
+variable "https_listener_arn" {
+  description = "arn of the ALB's https listener"
+}
+
 variable "alb_securitygroup_id" {
   description = "ID of the security group for the ALB"
   type = string
-
 }
 
-variable "tg_port" {
-  description = "Port for traefik"
-  type = number
-}
-
-variable "traefik_health_port" {
-  description = "Port for traefik health check"
-  type = number
-}
-
-variable "clustername" {
-  description = "Name of cluster"
-  type        = string
+variable "routes" {
+  type = map(
+    object(
+      {
+        port = number
+        hosts = list(string)
+        priority = number
+        path_patterns = optional(list(string), [])
+        protocol = optional(list(string), "HTTP")
+        target_type = optional(string, "ip")
+        deregsitration_delay = optional(number)
+        health_check = option(
+          object(
+            {
+              path = optional(string, "/healthz")
+              port = optional(string, "traffic-port")
+              matcher = optional(string, "200")
+              interval = optional(number, 15)
+              healthy_threshold = optional(number, 2)
+              unhealthy_threshold = optional(number, 3)
+            }
+          )
+        ,{})
+      }
+    )
+  )
 }

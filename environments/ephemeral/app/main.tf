@@ -34,9 +34,21 @@ module "ephmrl_routing" {
   appdomain            = var.apexdomain
   alb_name             = local.alb.alb_name
   alb_arn              = local.alb.alb_arn
-  certificate_arn      = local.alb.acm_cert_arn
   vpc_id               = local.cluster.vpc_id
   projectname          = local.cluster.projectname
-  clustername          = local.cluster.cluster_name
+  routes               = {
+                            wildcard-route = {
+                              port     = 8080
+                              scope    = "wildcard"
+                              priority = 200
+                              health_check = { path = "/" }
+                            }
+                            grafana = {
+                              port = 8000
+                              scope = "root"
+                              priority = 900
+                            }
+                         }
+  https_listener_arn   = https_listener_arn
   alb_securitygroup_id = local.cluster.alb_securitygroup_id
 }

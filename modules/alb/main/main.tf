@@ -42,8 +42,6 @@ resource "cloudflare_dns_record" "this" {
   ttl     = 1
 }
 
-
-
 /* Listeners and Rules */
 
 resource "aws_lb_listener" "http_redirect" {
