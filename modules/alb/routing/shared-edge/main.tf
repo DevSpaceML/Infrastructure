@@ -32,7 +32,7 @@ locals {
     ) 
   }
 
-  route_hosts = {
+  hosts = {
     for key, r in local.routes : key => (
       r.hosts != null ? r.hosts :
       r.scope == "wildcard" ? ["*.${local.env_domain}"] :

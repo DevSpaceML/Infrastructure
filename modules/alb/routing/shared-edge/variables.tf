@@ -10,7 +10,7 @@ variable "projectname" {
   default = ""
 }
 
-variable "projinstance_id" {
+variable "instance_id" {
   description = "EKS project instance. e.g pull request id"
   type = string
   default = null
@@ -20,12 +20,6 @@ variable "appdomain" {
   description = "app domain"
   type = string
   default = "salientapps.com"
-}
-
-variable "deploy_alb" {
-  description = "Whether to deploy the ALB"
-  type = bool
-  default = false
 }
 
 variable "vpc_id" {
