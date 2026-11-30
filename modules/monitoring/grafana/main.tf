@@ -32,33 +32,6 @@ resource "aws_iam_role" "grafana_role" {
   })
 }
 
-resource "aws_grafana_workspace" "this" {
-  name = "salient-${var.env}"
-  account_access_type = "CURRENT_ACCOUNT"
-  authentication_providers = ["AWS_SSO"]
-  permission_type = "SERVICE_MANAGED"
-  data_sources = ["PROMETHEUS"]
-  grafana_version = "10.4"
-}
-
-data "aws_ssoadmin_instances" "this" {}
-
-locals {
-  identity_store_id = tolist(data.aws_ssoadmin_instances.this.identity_store_ids)[0]
-  grafana_admin_group = "grafana-admins"
-  grafana_viewers   = "grafana-viewers"
-}
-
-data "aws_identitystore_group" "gf_admins" {
-  identity_store_id = local.identity_store_id
-  alternate_identifier {
-    unique_attribute {
-      attribute_path = "DisplayName"
-      attribute_value = "grafana-admins"
-    }
-  }
-}
-
 resource "aws_grafana_role_association" "viewers" {
   workspace_id = aws_grafana_workspace.this.id
   role = "VIEWER"

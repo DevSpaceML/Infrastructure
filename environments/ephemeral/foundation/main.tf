@@ -168,11 +168,3 @@ module "prometheus" {
   oidc_arn    = module.oidc_auth.oidc_arn
   environment = module.cluster.environment
 }
-
-module "grafana" {
-  depends_on = [ module.cluster, module.oidc_auth, module.coredns, module.ebs_csi, module.prometheus ]
-  source     = "../../../modules/monitoring/grafana"
-  prometheus_workspace_url = module.prometheus.amp_arn
-  clustername = module.cluster.cluster_name
-  env         = module.cluster.environment
-}

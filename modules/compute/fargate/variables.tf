@@ -3,12 +3,17 @@ variable "aws_region" {
   default = "us-east-1"
 }
 
+variable "env" {
+  description = "deployment environment"
+  type = string
+}
+
 variable "ecr_repo" {
   description = "Name of repo"
   type = string
 }
 
-variable "image_tag" {
+variable "container_image" {
   description = "latest app image in the repo"
   type = string
 }
@@ -45,4 +50,9 @@ variable "vpc_id" {
 variable "alb_arn" {
   description = "arn of alb"
   type = string
+}
+
+variable "host_url" {
+  description = "host url of ecs deployment"
+  type        = string
 }

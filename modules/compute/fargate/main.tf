@@ -1,5 +1,6 @@
+
 data "aws_ecr_repository" "this" {
-  name = "dev/${var.ecr_repo}"
+  name = "${var.ecr_repo}"
 }
 
 data "aws_caller_identity" "current" {}
@@ -98,7 +99,7 @@ data "aws_iam_policy_document" "ecs_task_permissions" {
 
 # IAM roles for ECS tasks and execution
 resource "aws_iam_role" "ecs_exec" {
-  name = "task-execution-role"
+  name = "${var.appname}-execution-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_execution_trust.json
 }
 
@@ -109,19 +110,19 @@ resource "aws_iam_role_policy_attachment" "ecs_exec_managed_policy" {
 
 /*
 resource "aws_iam_role_policy" "ecs_execution_policy" {
-  name   = "selfservice-execution-policy"
+  name   = "${var.appname}-execution-policy"
   role   = aws_iam_role.ecs_exec.id
   policy = AmazonECSTaskExecutionRolePolicy
 }
 */
 
 resource "aws_iam_role" "ecs_task" {
-  name = "ecs-task-role"
+  name = "${var.appname}-task-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_task_trust.json  
 }
 
 resource "aws_iam_role_policy" "ecs_task_policy" {
-  name = "selfservice-task-policy"
+  name = "${var.appname}-task-policy"
   role = aws_iam_role.ecs_task.id
   policy = data.aws_iam_policy_document.ecs_task_permissions.json
 }
@@ -131,7 +132,7 @@ resource "aws_iam_role_policy" "ecs_task_policy" {
 /* ECS Cluster and Tasks */
 
 resource "aws_ecs_cluster" "this" {
-  name = "${appname}-app-cluster"
+  name = "${var.appname}-app-cluster"
 
   setting {
     name  = "containerInsights"
@@ -139,14 +140,13 @@ resource "aws_ecs_cluster" "this" {
   }
 }
 
-
 /* Routing - Target Groups, Listers, Listener-Rules */
 
 resource "aws_alb_target_group" "this" {
-  name = local.tgname
-  port = local.tgport
+  name     = local.tgname
+  port     = local.tgport
   protocol = var.app_protocol
-  vpc_id = var.vpc_id
+  vpc_id   = var.vpc_id
 }
 
 /* Task Definition */
