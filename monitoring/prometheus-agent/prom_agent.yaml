@@ -1,5 +1,4 @@
-# Prometheus agent yaml file. Installs to every ephemeral cluster
-# Service Account, ClusterRole and ClusterRoleBinding created in Terraform
+# Prometheus agent yaml file. Installs to every cluster
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: PrometheusAgent
 metadata:
@@ -18,9 +17,9 @@ spec:
     cluster: {{ .Values.CLUSTER_NAME }}
     cluster_type: ephemeral
   remoteWrite:
-    - url: "https://aps-workspaces.{{ .Values.AWS_REGION }}.amazonaws.com/workspaces/{{} .Values.AMP_WORKSPACE_ID }}/api/v1/remote_write"
+    - url: "https://aps-workspaces.{{ .Values.AWS_REGION }}.amazonaws.com/workspaces/{{ .Values.AMP_WORKSPACE_ID }}/api/v1/remote_write"
       sigv4:
-        region: ${AWS_REGION}
+        region: {{ .Values.AWS_REGION }}
       queueConfig:
         maxSamplesPerSend: 1000
         maxShards: 200
@@ -29,5 +28,4 @@ spec:
   resources:
     requests: { cpu: 100m, memory: 256Mi}
     limits: { memory: 512Mi }
-
 

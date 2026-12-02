@@ -160,11 +160,3 @@ module "ebs_csi" {
   cluster_name = module.cluster.cluster_name
   oidc_arn     = module.oidc_auth.oidc_arn
 }
-
-module "prometheus" {
-  depends_on  = [ module.cluster, module.oidc_auth, module.coredns, module.ebs_csi ]
-  source      = "../../../modules/monitoring/prometheus"
-  clustername = module.cluster.cluster_name
-  oidc_arn    = module.oidc_auth.oidc_arn
-  environment = module.cluster.environment
-}

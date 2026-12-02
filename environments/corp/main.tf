@@ -11,8 +11,10 @@ terraform {
   }
 }
 
+/*
 module "cloudflare_dns" {
   source = "../../modules/dns/cloudflare-corp"
   appdomain    = var.appdomain
   alb_dns_name = var.alb_dns_name
 }
+*/

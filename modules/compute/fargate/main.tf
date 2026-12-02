@@ -1,6 +1,6 @@
 
 data "aws_ecr_repository" "this" {
-  name = "${var.ecr_repo}"
+  name = "${var.repo}"
 }
 
 data "aws_caller_identity" "current" {}
@@ -16,7 +16,7 @@ locals {
 
 /* CloudWatch Log group fargate application */
 resource "aws_cloudwatch_log_group" "this" {
-  name              = "/ecs/${var.ecr_repo}/${var.appname}"
+  name              = "/ecs/${var.repo}/${var.appname}"
   retention_in_days = 14
 }
 
@@ -145,7 +145,7 @@ resource "aws_ecs_cluster" "this" {
 resource "aws_alb_target_group" "this" {
   name     = local.tgname
   port     = local.tgport
-  protocol = var.app_protocol
+  protocol = var.protocol
   vpc_id   = var.vpc_id
 }
 

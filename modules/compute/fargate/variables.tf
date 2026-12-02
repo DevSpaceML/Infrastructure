@@ -8,18 +8,18 @@ variable "env" {
   type = string
 }
 
-variable "ecr_repo" {
+variable "repo" {
   description = "Name of repo"
-  type = string
-}
-
-variable "container_image" {
-  description = "latest app image in the repo"
   type = string
 }
 
 variable "appname" {
   description = "Name of app running in container"
+  type = string
+}
+
+variable "protocol" {
+  description = "required application protocol"
   type = string
 }
 
@@ -29,16 +29,6 @@ variable "private_ecs_subnet_ids" {
 }
 
 variable "ecs_security_group_id"  {
-  type = string
-}
-
-variable "app_port" {
-  description = "port application runs on"
-  type = number
-}
-
-variable "app_protocol" {
-  description = "application protocol"
   type = string
 }
 
@@ -56,3 +46,9 @@ variable "host_url" {
   description = "host url of ecs deployment"
   type        = string
 }
+
+variable "app_port" {
+  description = "port application runs on"
+  type = number
+}
+
