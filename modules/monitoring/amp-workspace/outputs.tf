@@ -18,7 +18,3 @@ output "amp_namespace" {
 output "irsa_role_arn" {
   value = module.irsa_prometheus.arn
 }
-
-output "prometheus_svc_acc" {
-  value = kubernetes_service_account_v1.prometheus.metadata[0].name
-}

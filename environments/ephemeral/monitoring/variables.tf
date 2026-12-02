@@ -1,17 +1,31 @@
 
+variable "region" {
+  description = "aws region"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "env" {
+  description = "deployment environment"
+  type        = string
+  default     = "dev"
+}
+
+variable "container_image" {
+  description = "container image"
+  type        = string
+  default     = null
+}
+
+variable "monitor_appname" {
+  description = "name of the monitoring application"
+  type        = string
+  default     = "grafana"
+}
+
 variable "grafana_port" {
   description = "app port"
   type        = number
-}
-
-variable "grafana_image" {
-  description = "latest app image in the repo"
-  type = string
-}
-
-variable "repo" {
-  description = "repo for ecs image"
-  type        = string
 }
 
 variable "grafana_url" {

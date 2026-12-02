@@ -576,7 +576,7 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
       
-      - name: Deploy ECS Grafana
+      - name: Deploy AMP and ECS for Grafana
         working-directory: ./environments/ephemeral/monitoring
         run: |
           terraform init -upgrade
@@ -591,7 +591,23 @@ jobs:
         working-directory: ./environments/ephemeral/monitoring
         run: |
             echo "grafana_url=$(terraform output -raw grafana_url)" >> "$GITHUB_OUTPUT"
-            
+
+      - name: Verify Grafana Deployment
+        run: |
+          echo "Verifying Grafana deployment at ${{ steps.export.outputs.grafana_url }}"
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.export.outputs.grafana_url }}")
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "ERROR: Grafana is not reachable. HTTP status code: $HTTP_STATUS"
+            exit 1
+          fi
+          echo "Grafana is reachable. HTTP status code: $HTTP_STATUS"
+
+      - name: Deploy Promtheus Agent
+        working-directory: ./scripts/bash
+        run: |
+          echo "Deploying Prometheus agent to cluster ${{ env.TF_VAR_clustername }} in environment ${{ env.ENVIRONMENT }}"
+          bash ./scripts/bash/kube-prom-stack.sh
+
       - name: Deploy Grafana Dashboards
         run: |
           echo "Deploying Grafana dashboards to ${{ steps.export.outputs.grafana_url }}"

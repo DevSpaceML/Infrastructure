@@ -41,13 +41,14 @@ resource "aws_iam_policy" "amp_write_policy" {
         },
       ]
     }
-   )    
+   )
 }
 
 module "irsa_prometheus" {
   source = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
   version = "6.8.1"
   name = join("-", [substr(var.environment, 0, 10), "promagent-irsa"])
+  
   oidc_providers = {
     main = {
       provider_arn = var.oidc_arn
@@ -56,19 +57,5 @@ module "irsa_prometheus" {
   }  
   policies = {
     amp_write_policy = aws_iam_policy.amp_write_policy.arn
-  }
- 
-}
-
-resource "kubernetes_service_account_v1" "prometheus" {
-  metadata {
-    name        = local.prometheus_sa_name
-    namespace   = kubernetes_namespace_v1.monitoring.metadata[0].name
-    labels      = {
-      "app.kubernetes.io/name" = "prometheus-agent"
-    }
-    annotations = {
-        "eks.amazonaws.com/role-arn" = module.irsa_prometheus.arn
-    }
   }
 }

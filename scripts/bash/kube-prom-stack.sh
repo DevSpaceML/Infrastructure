@@ -6,9 +6,6 @@ NAMESPACE="monitoring"
 RELEASE="kps"
 SA_NAME="prometheus-agent-svc-acc"
 
-# AMP ENDPOINT, reads from terraform output, but should read from SSM
-AMP_ENDPOINT=$(#chdir to output dir and output terraform raw or consume from gha outputs)
-
 if [ -z "$AMP_ENDPOINT" ]; then
   echo "AMP endpoint missing in SSM for ${ENV_NAME}: Verify AMP Endpoint is available"
   exit 1

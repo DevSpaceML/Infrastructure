@@ -1,8 +1,4 @@
 
-data "aws_ecr_repository" "this" {
-  name = "${var.repo}"
-}
-
 data "aws_caller_identity" "current" {}
 
 data "aws_alb" "this" {
@@ -16,7 +12,7 @@ locals {
 
 /* CloudWatch Log group fargate application */
 resource "aws_cloudwatch_log_group" "this" {
-  name              = "/ecs/${var.repo}/${var.appname}"
+  name              = "/ecs/${var.appname}"
   retention_in_days = 14
 }
 
@@ -108,13 +104,6 @@ resource "aws_iam_role_policy_attachment" "ecs_exec_managed_policy" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-/*
-resource "aws_iam_role_policy" "ecs_execution_policy" {
-  name   = "${var.appname}-execution-policy"
-  role   = aws_iam_role.ecs_exec.id
-  policy = AmazonECSTaskExecutionRolePolicy
-}
-*/
 
 resource "aws_iam_role" "ecs_task" {
   name = "${var.appname}-task-role"
@@ -173,7 +162,7 @@ resource "aws_ecs_task_definition" "this" {
   container_definitions = jsonencode([
     {
       name      = "${var.appname}-app"
-      image     = "${data.aws_ecr_repository.this.name}:${image_tag}"
+      image     = "${var.repo}"
       essential = true
       portMappings = [{ containerPort = 80, protocol = "tcp" }]
       logConfiguration = {
