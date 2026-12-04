@@ -9,27 +9,9 @@ terraform {
   }  
 }
 
-data "aws_region" "current" {}
-
-data "aws_iam_user" "devops_admin" {
-  user_name = var.devops_user
-}
-
-resource "aws_iam_role" "grafana_role" {
-  name = "gf-assume-role"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Action = "sts:AssumeRole"
-        Effect = "Allow"
-        Sid    = ""
-        Principal = {
-          Service = "grafana.amazonaws.com"
-        }
-      },
-    ]
-  })
+provider "grafana" {
+  url  = var.grafana_url
+  auth = var.grafana_api_key
 }
 
 resource "grafana_data_source" "prometheus" {
@@ -41,7 +23,8 @@ resource "grafana_data_source" "prometheus" {
     httpMethod    = "POST"
     sigV4Auth     = true
     sigV4AuthType = "default"
-    sigV4Region   = data.aws_region.current.region
+    sigV4Region   = var.region
+    timeInterval  = "30s"
   })
 }
 
@@ -50,8 +33,7 @@ resource "grafana_folder" "k8monitor" {
 }
 
 resource "grafana_dashboard" "k8_Overview" {
-  folder = grafana_folder.k8monitor.id
+  folder      = grafana_folder.k8monitor.uid
+  overwrite   = true
   config_json = file("${path.module}/cluster_overview.json")
 }
-
-
