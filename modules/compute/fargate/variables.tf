@@ -52,3 +52,15 @@ variable "app_port" {
   type = number
 }
 
+variable "execution_role_extra_policy_jsons" {
+  description = "Additional IAM policy json documents, merged into the execution role policy."
+  type        = list(string)
+  default     = []
+}
+
+variable "task_role_extra_policy_jsons" {
+  description = "Additional IAM policy json documents, merged into the task role policy."
+  type        = list(string)
+  default     = []
+}
+

@@ -17,10 +17,16 @@ variable "container_image" {
   default     = null
 }
 
-variable "monitor_appname" {
-  description = "name of the monitoring application"
+variable "ecr_cache_prefix" {
+  description = "prefix for ecr cache"
   type        = string
-  default     = "grafana"
+  default     = "docker-hub"
+}
+
+variable "grafana_version" {
+  description = "grafana version"
+  type        = string
+  default     = "latest"
 }
 
 variable "grafana_port" {

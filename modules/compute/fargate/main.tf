@@ -19,6 +19,7 @@ resource "aws_cloudwatch_log_group" "this" {
 /* ECS IAM Role Trust Policies  */
 
 data "aws_iam_policy_document" "ecs_task_trust" {
+
   statement {
     sid     = "AllowAssumeRoleEcsTask"
     effect  = "Allow"
@@ -31,22 +32,11 @@ data "aws_iam_policy_document" "ecs_task_trust" {
   }
 }
 
-data "aws_iam_policy_document" "ecs_execution_trust" {
-  statement {
-    sid = "AllowAssumeRoleEcsExecution"
-    effect = "Allow"
-    actions = ["sts:AssumeRole"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["ecs-tasks.amazonaws.com"]
-    }
-  }
-}
-
-/* Create ecs-execution Role Permissions */
+/* Permissions for ecs-execution  */
 
 data "aws_iam_policy_document" "ecs_execution_permissions" {
+  source_policy_documents = var.execution_role_extra_policy_jsons
+
   statement {  
     sid     = "ECRGetAuthToken"
     effect  = "Allow"
@@ -75,18 +65,26 @@ data "aws_iam_policy_document" "ecs_execution_permissions" {
       "logs:DescribeLogStreams",
       "logs:DescribeLogGroups",
     ]
-    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${ecr_repo}/${appname}:*",
-                 "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${ecr_repo}/${appname}:log-stream:*"]
+    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs}/${var.appname}:*",
+                 "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${var.appname}:log-stream:*"]
   }
 }
 
 /* ecs-task permissions */
 
 data "aws_iam_policy_document" "ecs_task_permissions" {
+  source_policy_documents = var.task_role_extra_policy_jsons
+  
   statement {  
     sid     = "EC2Permissions"
     effect  = "Allow"
-    actions = ["ec2:describeVpcs", "ec2:describeSubnets", "ec2:describeSecurityGroups", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"]
+    actions = ["ec2:describeVpcs", 
+               "ec2:describeSubnets", 
+               "ec2:describeSecurityGroups", 
+               "ssmmessages:CreateControlChannel", 
+               "ssmmessages:CreateDataChannel", 
+               "ssmmessages:OpenControlChannel", 
+               "ssmmessages:OpenDataChannel"]
     resources = ["*"]
   }
 }
@@ -94,25 +92,24 @@ data "aws_iam_policy_document" "ecs_task_permissions" {
 # --- IAM Roles and Policy Attachments --- #
 
 # IAM roles for ECS tasks and execution
-resource "aws_iam_role" "ecs_exec" {
+resource "aws_iam_role" "ecs_exec_role" {
   name = "${var.appname}-execution-role"
-  assume_role_policy = data.aws_iam_policy_document.ecs_execution_trust.json
+  assume_role_policy = data.aws_iam_policy_document.ecs_execution_permissions.json
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_exec_managed_policy" {
-  role       = aws_iam_role.ecs_exec.name
+  role       = aws_iam_role.ecs_exec_role.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-
-resource "aws_iam_role" "ecs_task" {
+resource "aws_iam_role" "ecs_task_role" {
   name = "${var.appname}-task-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_task_trust.json  
 }
 
 resource "aws_iam_role_policy" "ecs_task_policy" {
   name = "${var.appname}-task-policy"
-  role = aws_iam_role.ecs_task.id
+  role = aws_iam_role.ecs_task_role.id
   policy = data.aws_iam_policy_document.ecs_task_permissions.json
 }
 
@@ -121,7 +118,7 @@ resource "aws_iam_role_policy" "ecs_task_policy" {
 /* ECS Cluster and Tasks */
 
 resource "aws_ecs_cluster" "this" {
-  name = "${var.appname}-app-cluster"
+  name = "${var.appname}-ecs"
 
   setting {
     name  = "containerInsights"
@@ -151,8 +148,8 @@ resource "aws_ecs_task_definition" "this" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
   memory                   = "1024"
-  execution_role_arn       = aws_iam_role.ecs_exec.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  execution_role_arn       = aws_iam_role.ecs_exec_role.arn
+  task_role_arn            = aws_iam_role.ecs_task_role.arn
 
   runtime_platform {
     cpu_architecture        = "ARM64"
@@ -170,7 +167,7 @@ resource "aws_ecs_task_definition" "this" {
         options = {
           awslogs-group         = aws_cloudwatch_log_group.this.name
           awslogs-region        = var.aws_region
-          awslogs-stream-prefix = "slfsvc-app"
+          awslogs-stream-prefix = "${var.appname}-app"
         }
       }
     }
@@ -178,7 +175,7 @@ resource "aws_ecs_task_definition" "this" {
 }
 
 resource "aws_ecs_service" "this" {
-  name            = "${var.appname}-app-service"
+  name            = "${var.appname}-service"
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.this.arn
   desired_count   = 1

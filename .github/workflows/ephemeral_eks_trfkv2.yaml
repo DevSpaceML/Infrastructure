@@ -545,7 +545,7 @@ jobs:
             kubectl rollout status "$DEPLOYMENT" -n "$NS" --timeout=5m
             kubectl get all -n "$NS"
 
-# Deploy AMP Workspace, ECS for Grafana and Dashboards
+# Deploy AMP Workspace, Prometheus-Agent, ECS for Grafana and Dashboards
 # SHOULD BE IN A DIFFERENT WORKFLOW FOR PERSISTENT, SHARED GRAFANA
   deploy-monitoring:
     name: amp-grafana
@@ -611,4 +611,4 @@ jobs:
       - name: Deploy Grafana Dashboards
         run: |
           echo "Deploying Grafana dashboards to ${{ steps.export.outputs.grafana_url }}"
-          ./scripts/deploy_grafana_dashboards.sh "${{ steps.export.outputs.grafana_url }}" "${{ secrets.GRAFANA_API_KEY }}"      
+          ./scripts/deploy_grafana_dashboards.sh "${{ steps.export.outputs.grafana_url }}"      

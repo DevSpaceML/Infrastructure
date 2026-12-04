@@ -8,10 +8,6 @@ ENV="${3:-dev}"
 : "${GRAFANA_ADMIN_PASSWORD:?must be set (GitHub secret)}"
 
 GRAFANA_CHART_VERSION="6.17.4"
-REPO_HOME="$(git rev-parse --show-toplevel)"
-DIR="$REPO_HOME/infra-core/monitoring/grafana"
-
-echo "repo home --------> : $DIR"
 
 # Update Kubeconfig for cluster access
 aws eks update-kubeconfig --name $CLUSTER_NAME --region $REGION
@@ -40,10 +36,5 @@ kubectl apply -f $DIR/grafana.yaml
 kubectl port-forward -n monitoring svc/grafana 3000:80 &
 sleep 5
 open http://localhost:3000
-
-
-# helm upgrade --install prometheus prometheus-community/prometheus \
-# --namespace monitoring \
-
 
 

@@ -15,8 +15,3 @@ variable "prometheus_workspace_url" {
   type        = string 
 }
 
-variable "devops_user" {
-  description = "name of the devops admin/account or role"
-  type        = string
-  default     = "SteveB_Devops"  
-}

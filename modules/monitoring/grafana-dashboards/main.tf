@@ -32,17 +32,6 @@ resource "aws_iam_role" "grafana_role" {
   })
 }
 
-resource "aws_grafana_role_association" "viewers" {
-  workspace_id = aws_grafana_workspace.this.id
-  role = "VIEWER"
-}
-
-resource "aws_grafana_role_association" "gf_admins" {
-  workspace_id = aws_grafana_workspace.this.id
-  role = "ADMIN"
-  group_ids = [data.aws_identitystore_group.gf_admins.group_id]
-}
-
 resource "grafana_data_source" "prometheus" {
   type = "prometheus"
   name = "amp-${var.env}"
@@ -62,7 +51,7 @@ resource "grafana_folder" "k8monitor" {
 
 resource "grafana_dashboard" "k8_Overview" {
   folder = grafana_folder.k8monitor.id
-  config_json = file("${path.module}/../dashboards/cluster_overview.json")
+  config_json = file("${path.module}/cluster_overview.json")
 }
 
 
