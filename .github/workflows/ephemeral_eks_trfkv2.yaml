@@ -545,7 +545,7 @@ jobs:
             kubectl rollout status "$DEPLOYMENT" -n "$NS" --timeout=5m
             kubectl get all -n "$NS"
 
-# Deploy AMP Workspace, Prometheus-Agent, ECS for Grafana and Dashboards
+# Deploy AMP Workspace, Prometheus-Agent, ECS for Grafana, Dashboards
 # SHOULD BE IN A DIFFERENT WORKFLOW FOR PERSISTENT, SHARED GRAFANA
   deploy-monitoring:
     name: amp-grafana
@@ -555,9 +555,7 @@ jobs:
       ENVIRONMENT: ${{ needs.configure-variables.outputs.environment}}
       TF_VAR_clustername: ${{ needs.configure-variables.outputs.clustername }}
       TF_VAR_region: ${{ needs.configure-variables.outputs.region }}
-      INGRESS_HOST: ${{ needs.configure-routing.outputs.ingress_host }}
-      target_group_arn: ${{ needs.configure-routing.outputs.target_group_arn }}
-      security_group_id: ${{ needs.deploy-foundation.outputs.alb_securitygroup_id }}
+      
     steps:
       - name: checkout-code
         uses: actions/checkout@v4
@@ -590,12 +588,15 @@ jobs:
         id: export
         working-directory: ./environments/ephemeral/monitoring
         run: |
-            echo "grafana_url=$(terraform output -raw grafana_url)" >> "$GITHUB_OUTPUT"
+            echo "amp_endpoint=$(terraform output -raw amp_endpoint)" 
+            echo "amp_url="${AMP_ENDPOINT%api/v2/query}" >> "$GITHUB_OUTPUT"
+            echo "gf_url=$(terraform output -raw grafana_url)" >> "$GITHUB_OUTPUT"
+            echo "gf_admin_pwd=$(terraform output -raw GRAFANA_ADMIN_PASSWORD)" >> "$GITHUB_OUTPUT"
 
       - name: Verify Grafana Deployment
         run: |
-          echo "Verifying Grafana deployment at ${{ steps.export.outputs.grafana_url }}"
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.export.outputs.grafana_url }}")
+          echo "Verifying Grafana deployment at ${{ steps.export.outputs.gf_url }}"
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.export.outputs.gf_url }}")
           if [ "$HTTP_STATUS" -ne 200 ]; then
             echo "ERROR: Grafana is not reachable. HTTP status code: $HTTP_STATUS"
             exit 1
@@ -603,12 +604,30 @@ jobs:
           echo "Grafana is reachable. HTTP status code: $HTTP_STATUS"
 
       - name: Deploy Promtheus Agent
-        working-directory: ./scripts/bash
+        working-directory: ./scripts/bash/monitoring
+        id: prom-agent
         run: |
           echo "Deploying Prometheus agent to cluster ${{ env.TF_VAR_clustername }} in environment ${{ env.ENVIRONMENT }}"
-          bash ./scripts/bash/kube-prom-stack.sh
+          bash kube-prom-stack.sh
+
+      - name: Get Grafana Token
+        working-directory: ./scripts/bash/monitoring
+        id: grafana-token
+        run: |
+          echo "Generating grafana API token for deployment"
+          grafana-token-bootstrap.sh "${{ steps.export.outputs.gf_url }}" "${{ steps.export.outputs.gf_admin_pwd }}"
 
       - name: Deploy Grafana Dashboards
+        working-directory: ./modules/monitoring/grafana-dashboards
+        env:
+          TF_VAR_grafana_url: ${{ steps.export.outputs.gf_url }}
+          TF_VAR_amp_url: ${{ steps.export.outputs.amp_url }}
+          TF_VAR_grafana_api_key: ${{ steps.grafana-token.outputs.grafana_api_key }}
+          TF_IN_AUTOMATION: "true"
         run: |
-          echo "Deploying Grafana dashboards to ${{ steps.export.outputs.grafana_url }}"
-          ./scripts/deploy_grafana_dashboards.sh "${{ steps.export.outputs.grafana_url }}"      
+          set -euo pipefail
+          echo "Deploying Grafana dashboards to $TF_VAR_grafana_url"
+          terraform init -input=false
+          terraform validate
+          terraform plan -input=false -out=gf_dashboards_tfplan
+          terraform apply -input=false -auto-approve gf_dashboards_tfplan

@@ -5,7 +5,7 @@ set -euo pipefail
 
 SECRET_NAME="GF_TF_TOKEN"
 TTL="${TOKEN_TTL:-7776000}" # 90 days
-SA_NAME="grafana-tF-svc-acc"
+SA_NAME="grafana-svc-acc"
 
 # check for existing token in SSM
 if ["${FORCE_UPDATE:0}" != 1]; && aws secretsmanager describe-secret --secret-id "$SECRET_NAME" >/dev/null 2>&1; then
@@ -47,4 +47,5 @@ if aws secretsmanager describe-secret --secret-id "$SECRET_NAME" >/dev/null 2>&1
 else
   aws secretsmanager create-secret --name "$SECRET_NAME" --secret-string "$token" >/dev/null
 fi
-echo "Stored token in ${SECRET_NAME}."
+
+echo "${gf_api_key}=${token}" >> "$GITHUB_OUTPUT"
