@@ -35,7 +35,7 @@ module "ephmrl_routing" {
   alb_name             = local.alb.alb_name
   alb_arn              = local.alb.alb_arn
   vpc_id               = local.cluster.vpc_id
-  certificate_arn      = var.certificate_arn
+  certificate_arn      = local.alb.certificate_arn
   projectname          = local.cluster.projectname
   routes = {
       wildcard = {
