@@ -71,16 +71,48 @@ resource "aws_lb_target_group" "this" {
   }
 
   tags = {
-    Name         = local.each.hosts
+    Name         = local.routes[each.key].hosts
     Environment  = var.environment
     hostname     = each.value.hosts
+  }
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = var.alb_arn
+  port              = 80
+  protocol          = "HTTP"
+  default_action {
+    type             = "redirect"
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
+
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = var.alb_arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-2016-08"
+  certificate_arn   = var.certificate_arn
+
+  default_action {
+    type             = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "404: Not Found"
+      status_code  = "404"
+    }
   }
 }
 
 resource "aws_lb_listener_rule" "this" {
   for_each = local.routes
 
-  listener_arn = var.https_listener_arn
+  listener_arn = aws_lb_listener.https.arn
   priority     = each.value.priority
 
   action {

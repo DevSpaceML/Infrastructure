@@ -15,3 +15,8 @@ variable "environment" {
   type        = string
   default     = "dev"
 }
+
+variable "https_listener_arn" {
+  description = "ARN of the HTTPS listener for the ALB"
+  type        = string
+}

@@ -37,8 +37,9 @@ variable "alb_arn" {
   type = string
 }
 
-variable "https_listener_arn" {
-  description = "arn of the ALB's https listener"
+variable "certificate_arn" {
+  description = "arn of certificate for alb"
+  type = string
 }
 
 variable "alb_securitygroup_id" {
@@ -54,10 +55,10 @@ variable "routes" {
         hosts = list(string)
         priority = number
         path_patterns = optional(list(string), [])
-        protocol = optional(list(string), "HTTP")
+        protocol = optional(string, "HTTP")
         target_type = optional(string, "ip")
         deregsitration_delay = optional(number)
-        health_check = option(
+        health_check = optional(
           object(
             {
               path = optional(string, "/healthz")
@@ -67,8 +68,7 @@ variable "routes" {
               healthy_threshold = optional(number, 2)
               unhealthy_threshold = optional(number, 3)
             }
-          )
-        ,{})
+          ), {})
       }
     )
   )

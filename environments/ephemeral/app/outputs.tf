@@ -1,10 +1,10 @@
 # routing
-output tgtgrp_arn {
-  value = module.ephmrl_routing.tgtgrp_arn
+output tgtgrp_arns {
+  value = module.ephmrl_routing.target_group_arns
 }
 
-output "hostname" {
-  value = module.ephmrl_routing.hostname
+output "hostnames" {
+  value = module.ephmrl_routing.hostnames
 }
 
 output "alb_arn" {

@@ -170,6 +170,11 @@ jobs:
       TF_VAR_region: ${{ needs.configure-variables.outputs.region }}
       TF_VAR_vpc_id: ${{ needs.configure-variables.outputs.vpc_id }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    outputs:
+      alb_arn: ${{ steps.export.outputs.alb_arn }}
+      acm_cert_arn: ${{ steps.export.outputs.acm_cert_arn }}
+      alb_name: ${{ steps.export.outputs.alb_name }}
+      alb_security_groups: ${{ steps.export.outputs.alb_security_groups }}
     steps:
       - name: checkout-code
         uses: actions/checkout@v4
@@ -224,6 +229,15 @@ jobs:
         working-directory:  ./environments/alb/shared
         run: |
           terraform apply -auto-approve alb_tfplan
+
+      - name: Export Outputs
+        id: export
+        working-directory: ./environments/alb/shared
+        run: |
+            echo "alb_arn=$(terraform output -raw alb_arn)" >> "$GITHUB_OUTPUT"
+            echo "acm_cert_arn=$(terraform output -raw acm_cert_arn)" >> "$GITHUB_OUTPUT"
+            echo "alb_name=$(terraform output -raw alb_name)" >> "$GITHUB_OUTPUT"
+            echo "alb_security_groups=$(terraform output -json alb_security_groups)" >> "$GITHUB_OUTPUT"    
 
   #INSTALL LBC CONTROLLER WITH HELM
   install-lbc:
@@ -550,12 +564,14 @@ jobs:
   deploy-monitoring:
     name: amp-grafana
     runs-on: ubuntu-latest
-    needs: [configure-variables, deploy-foundation, install-traefik, configure-routing, deploy-app]
+    needs: [configure-variables, deploy-foundation, deploy-alb, install-traefik, configure-routing, deploy-app]
     env:
-      ENVIRONMENT: ${{ needs.configure-variables.outputs.environment}}
+      TF_VAR_environment: ${{ needs.configure-variables.outputs.environment}}
       TF_VAR_clustername: ${{ needs.configure-variables.outputs.clustername }}
       TF_VAR_region: ${{ needs.configure-variables.outputs.region }}
-      
+      TF_VAR_alb_cert_arn: ${{ needs.deploy-alb.outputs.acm_cert_arn }}
+      TF_VAR_alb_security_groups: ${{ needs.deploy-alb.outputs.alb_security_groups }}
+      TF_VAR_alb_name: ${{ needs.deploy-alb.outputs.alb_name }}
     steps:
       - name: checkout-code
         uses: actions/checkout@v4
