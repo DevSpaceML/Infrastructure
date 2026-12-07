@@ -370,8 +370,8 @@ jobs:
         working-directory: ./environments/ephemeral/app
         run: |
           set -euo pipefail
-          arn="$(terraform output -raw tgtgrp_arn)"
-          [ -n "$arn" ] || { echo "tgtgrp_arn output is empty" >&2; exit 1; }
+          arn="$(terraform output -raw target_group_arns)"
+          [ -n "$arn" ] || { echo "target_group_arns output is empty" >&2; exit 1; }
           echo "target_group_arn=$arn" >> "$GITHUB_OUTPUT"
           echo "ingress_host=$(terraform output -raw hostname)" >> "$GITHUB_OUTPUT"
 
