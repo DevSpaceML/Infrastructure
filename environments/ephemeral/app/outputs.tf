@@ -8,7 +8,7 @@ output "hostnames" {
 }
 
 output "alb_arn" {
-  value = local.alb.arn
+  value = local.alb.alb_arn
 }
 
 output "app_env" {

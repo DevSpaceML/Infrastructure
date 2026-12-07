@@ -21,7 +21,7 @@ locals {
   
   routes = {
     for key, r in var.routes : key => merge( r, {
-      label = (r.instance_id != null && r.instance_id != "" ) ? "${r.instance_id}-${coalesce(r.subdomain, key)}" : coalesce(r.subdomain, key)
+      label = (var.instance_id != null && var.instance_id != "" ) ? "${var.instance_id}-${coalesce(var.projectname, key)}" : coalesce(var.projectname, key)
       
       deregistration_delay = coalesce(r.deregistration_delay, local.default_dereg_delay)
       tg_name = format("%s-%s",
@@ -62,7 +62,7 @@ resource "aws_lb_target_group" "this" {
     path                = each.value.health_check.path
     matcher             = each.value.health_check.matcher
     interval            = each.value.health_check.interval
-    healthy_threshold   = each.value.health_check.healthy_hreshold
+    healthy_threshold   = each.value.health_check.healthy_threshold
     unhealthy_threshold = each.value.health_check.unhealthy_threshold
   }
 
@@ -71,9 +71,9 @@ resource "aws_lb_target_group" "this" {
   }
 
   tags = {
-    Name         = local.routes[each.key].hosts
+    Name         = each.value.tg_name
     Environment  = var.environment
-    hostname     = each.value.hosts
+    hostname     = replace(each.value.hosts[0], "*", "")
   }
 }
 
@@ -90,7 +90,6 @@ resource "aws_lb_listener" "http" {
     }
   }
 }
-
 
 resource "aws_lb_listener" "https" {
   load_balancer_arn = var.alb_arn

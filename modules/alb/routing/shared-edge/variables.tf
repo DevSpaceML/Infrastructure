@@ -57,7 +57,7 @@ variable "routes" {
         path_patterns = optional(list(string), [])
         protocol = optional(string, "HTTP")
         target_type = optional(string, "ip")
-        deregsitration_delay = optional(number)
+        deregistration_delay = optional(number)
         health_check = optional(
           object(
             {
