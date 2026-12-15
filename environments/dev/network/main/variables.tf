@@ -5,18 +5,26 @@ variable "appdomain" {
   default = "salientapps.com"
 }
 
-/*
-
-variable "cf_api_token" {
-  description = "Cloudflare API token for authentication"
-  type = string
-  default = null
-}
-  
-variable "alb_dns_name" {
-  description = "DNS name of the ALB"
-  type = string
-  default = ""
+variable "environment" {
+  description = "Deployment environment"
+  type        = string
+  default     = "us-east-1"
 }
 
-*/
+variable "vpc_cidr" {
+  description = "Cidr of vpc"
+  type        = string
+  default     = "10.0.0.0/16" 
+}
+
+variable "subnet_newbits" {
+  description = "Newbits"
+  type = number
+  default = 4
+}
+
+variable "ingress_cidrs" {
+  description = "cidr of ingress"
+  type = list(string)
+  default = [ ]
+}

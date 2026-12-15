@@ -1,225 +1,147 @@
-
-/* --- Public facing ec2 and subnet for static corp site ---
-
-resource "aws_vpc" "corp_vpc" {
-  cidr_block = "10.0.0.0/16"
-}
-
-resource "aws_subnet" "corp_subnet" {
-  vpc_id            = data.aws_vpc.corp_vpc.id
-  cidr_block        = "10.0.1.0/24"
-}
-
-*/
-
-
+/* --- Public facing ec2 and subnet for static corp site --- */
 
 data "aws_availability_zones" "available"{
 	state = "available"
 }
 
-
-/* --- Shared Dev Resources --- */
-
-resource "aws_vpc" "dev_vpc" {
-  cidr_block = "10.0.0.0/16"
-}
-
 locals {
-  tier_public = cidrsubnet(aws_vpc.dev_vpc.cidr_block, 4, 0)
-  tier_private = cidrsubnet(aws_vpc.dev_vpc.cidr_block,4, 1)
-  tier_ecs = cidrsubnet(aws_vpc.dev_vpc.cidr_block, 4, 2)
+  prefix = "${var.svcname}-${var.environment}"
+  max_azs = 4
+
+  tags = merge(var.tags, {
+    Name        = "${local.prefix}"
+    Environment = "${var.environment}"
+  })
+
+  azs = slice(data.aws_availability_zones.available.names, 0, local.max_azs)
+
+  subnets = merge(
+    [
+      for tiername, t in var.subnet_tiers: {
+        for i, az in local.azs: "${tiername}-${az}" => {
+          tier = tiername
+          az   = az
+          internet = t.internet
+          tags = t.tags
+          cidr = cidrsubnet(var.cidr, var.subnet_newbits, t.index*local.max_azs + i)
+        }
+      }
+    ]...)
+
+   /* NAT AZs */ 
+   nat_azs = var.nat_mode == "single" ? local.azs: (var.nat_mode == "single" ? [local.azs[0]] : [])
+
+   sg_ingress = merge([
+     for sgname, sgcfg in var.security_groups: {
+       for k,r in sgcfg.ingress : "${sgname}-${k}" => merge(r, {sgname = sgname})
+     }
+   ])
+
+   sg_egress = merge([
+      for sgname, sgcfg in var.security_groups: {
+        for k,r in sgcfg.egress : "${sgname}-${k}" => merge(r, {sgname = sgname})
+      }
+    ])
+
 }
 
-resource "aws_internet_gateway" "salient_igw" {
-  depends_on = [ aws_vpc.dev_vpc ]
-  vpc_id     = aws_vpc.dev_vpc.id
+/* --- Shared Resources --- */
+
+resource "aws_vpc" "this" {
+  cidr_block = var.cidr
+  enable_dns_support   = true
+  enable_dns_hostnames = true
 }
 
-/* security groups */
+resource "aws_internet_gateway" "this" {
+  depends_on = [ aws_vpc.this ]
+  count      = anytrue([for t in values(var.subnet_tiers) : t.internet == "igw" ? 1 : 0])
+  vpc_id     = aws_vpc.this.id
 
-resource "aws_security_group" "alb_sg" {
-  name        = "dev-alb-sg"
-  description = "Security group for dev ALB"
-  vpc_id      = aws_vpc.dev_vpc.id
-
-  tags = {
-    Name        = "dev-alb-sg"
-    Environment = "Dev"
-  }
+  tags = merge(local.tags, { Name = local.prefix})
 }
 
-resource "aws_security_group_rule" "alb_rules" {
-  type                     = "ingress"
-  from_port                = 80
-  to_port                  = 80
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.alb_sg.id
-  cidr_blocks              = ["0.0.0.0/0"]
-}
-
-# 1. Internet -> ALB (this is the one you just added manually via CLI)
-resource "aws_security_group_rule" "sgr-alb-ingress-443" {
-  type              = "ingress"
-  from_port         = 443
-  to_port           = 443
-  protocol          = "tcp"
-  security_group_id = aws_security_group.alb_sg.id
-  cidr_blocks       = ["0.0.0.0/0"]
-}
-
-# -- 
-
-resource "aws_security_group_rule" "alb_egress" {
-  type                     = "egress"
-  from_port                = 0
-  to_port                  = 0
-  protocol                 = "-1"
-  security_group_id        = aws_security_group.alb_sg.id
-  cidr_blocks              = ["0.0.0.0/0"]
-}
-
-# 2. ALB -> ECS tasks (mirrors your existing port-80 pattern)
-resource "aws_security_group_rule" "sgr-ecs-ingress-443" {
-  type                     = "ingress"
-  from_port                = 443
-  to_port                  = 443
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.ecs_sg.id
-  source_security_group_id = aws_security_group.alb_sg.id
-}
-
-
-/* Public subnets at /24. Alb, Nat Gateway etc */
-
-resource "aws_subnet" "public_dev" {
-  for_each = { for idx, az in slice(data.aws_availability_zones.available.names, 0, 2) : az => idx }
-  vpc_id            = aws_vpc.dev_vpc.id
-  cidr_block        = cidrsubnet(local.tier_public, 6, each.value)
-  availability_zone = each.key
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name        = "public-dev-subnet-${each.key}"
-    Environment = "Dev"
-  }
-}
-
-/* Dev Gateway and Public Subnet Routes and Tables */
-
-resource "aws_nat_gateway" "dev_nat_gateway" {
-  allocation_id = aws_eip.dev_eip.id
-  subnet_id     = [ for s in aws_subnet.public_dev : s.id ][0]
-
-  tags = {
-    Name        = "dev-nat-gateway"
-    Environment = "Dev"
-  }
-}
-
-resource "aws_route_table" "dev_public_route" {
-  vpc_id = aws_vpc.dev_vpc.id
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.salient_igw.id
-  }
-
-  tags = {
-    Name        = "public-route"
-    Environment = "Dev"
-  }
-}
-
-resource "aws_eip" "dev_eip" {
+resource "aws_eip" "nat" {
+  for_each = toset(local.nat_azs)
   domain = "vpc"
 
-  tags = {
-    Name        = "dev-eip"
-    Environment = "Dev"
-  }
+  tags   = merge(local.tags, { Name = "${local.prefix}-nat-${each.key}" })
 }
 
-resource "aws_route_table_association" "public_dev_rta" {
-  for_each       = aws_subnet.public_dev
+resource "aws_nat_gateway" "this" {
+  depends_on = [ aws_internet_gateway.this ]
+
+  for_each = toset(local.nat_azs)
+  allocation_id = aws_eip.nat[each.key].id
+  subnet_id     = aws_subnet.this["${var.nat_tier}-${each.key}"].id
+
+  tags = merge(local.tags, { Name = "${local.prefix}-nat-${each.key}" })
+}
+
+# --- subnets and routing --- #
+
+resource "aws_subnet" "this" {
+  for_each                = local.subnets
+  vpc_id                  = aws_vpc.this.id
+  cidr_block              = each.value.cidr
+  availability_zone       = each.value.az
+  map_public_ip_on_launch = false
+
+  tags = merge(local.tags, each.value.tags, {
+     Name = "${local.prefix}-${each.key}"
+    })
+}
+
+resource "aws_route_table" "this" {
+  for_each = local.subnets
+  vpc_id = aws_vpc.this.id
+
+  tags =  merge( local.tags, {
+    Name = "${local.prefix}-${each.key}"
+    Tier = each.value.tier
+  })
+}
+
+resource "aws_route_table_association" "this" {
+  for_each       = aws_subnet.this
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.dev_public_route.id
+  route_table_id = aws_route_table.public.id
 }
 
-/** ECS Security Groups and Rules */
+/* security groups and rules */
 
-resource "aws_security_group" "ecs_sg" {
-  name        = "dev-ecs-sg"
-  description = "Security group for dev ECS"
-  vpc_id      = aws_vpc.dev_vpc.id
+resource "aws_security_group" "this" {
+  for_each = var.security_groups
+  
+  name = "${local.prefix}-${each.key}"
+  vpc_id      = aws_vpc.this.id
+  description = each.value.description
 
-  tags = {
-    Name        = "dev-ecs-sg"
-    Environment = "Dev"
-  }
+  tags = merge(local.tags, { Name = "${local.prefix}-${each.key}" })
 }
 
-resource "aws_security_group_rule" "sgr-ecs-ingress" {
-  type                     = "ingress"
+resource "aws_vpc_security_group_ingress_rule" "this" {
+  for_each = local.sg_ingress
+
+  security_group_id        = aws_security_group.this[each.value.sgname].id
+  cidr_ipv4                = var.cidr
   from_port                = 80
   to_port                  = 80
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.ecs_sg.id
-  source_security_group_id = aws_security_group.alb_sg.id
+  ip_protocol                 = "tcp"
 }
 
-resource "aws_security_group_rule" "sgr-ecs-egress" {
-  type                     = "egress"
+resource "aws_vpc_security_group_ingress_rule" "this_https" {
+  security_group_id = aws_security_group.this.id
+  from_port         = 443
+  to_port           = 443
+  ip_protocol          = "tcp"
+  cidr_ipv4 = var.cidr
+}
+
+resource "aws_vpc_security_group_egress_rule" "this" {
+  security_group_id        = aws_security_group.this.id
   from_port                = 0
   to_port                  = 0
-  protocol                 = "-1"
-  security_group_id        = aws_security_group.ecs_sg.id
-  cidr_blocks              = ["0.0.0.0/0"]
-}
-
-/** Private subnet resources */
-
-resource "aws_subnet" "private_dev" {
-  for_each = { for idx, az in slice(data.aws_availability_zones.available.names, 0, 2) : az => idx }
-  vpc_id            = aws_vpc.dev_vpc.id
-  cidr_block        = cidrsubnet(local.tier_private, 7, each.value)
-  availability_zone = each.key
-
-  tags = {
-    Name        = "private-dev-subnet-${each.key}"
-    Environment = "Dev"
-  }
-  
-}
-
-resource "aws_subnet" "private_ecs" {
-  for_each = { for idx, az in slice(data.aws_availability_zones.available.names, 0, 2) : az => idx }
-  vpc_id            = aws_vpc.dev_vpc.id
-  cidr_block        = cidrsubnet(local.tier_ecs, 4, each.value)
-  availability_zone = each.key
-
-  tags = {
-    Name        = "private-ecs-subnet-${each.key}"
-    Environment = "Dev"
-  }
-}
-
-resource "aws_route_table" "dev_private_route" {
-  vpc_id = aws_vpc.dev_vpc.id
-  
-  route {
-    cidr_block = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.dev_nat_gateway.id
-  }
-
-  tags = {
-    Name = "dev-private-route"
-    Environment = "dev"
-  }
-}
-
-resource "aws_route_table_association" "private_ecs_rta" {
-  for_each       = aws_subnet.private_ecs
-  subnet_id      = each.value.id
-  route_table_id = aws_route_table.dev_private_route.id
+  ip_protocol              = "-1"
+  cidr_ipv4                = var.cidr
 }
