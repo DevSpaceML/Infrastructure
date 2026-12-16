@@ -44,7 +44,7 @@ module "dev_network" {
       description = "Shared ALB"
       ingress = {
         for c in var.ingress_cidrs : 
-          "https" => {
+          "https-${replace(replace(c,".","-"),"/","-")}" => {
             description = "HTTPS from ${c}"
             from_port   = 443
             to_port     = 443
@@ -52,12 +52,11 @@ module "dev_network" {
           }
       }
       egress = {
-        to-slfsvc  = {}
         to-grafana = { from_port = 3000, to_port = 3000, peer = "grafana" }
         to-slfsvc  = { from_port = 8000, to_port = 8000, peer = "slfsvc" }
       }
     }
-    
+
    grafana = {
       description = "grafana ECS"
       egress_all  = true
@@ -70,15 +69,15 @@ module "dev_network" {
      description = "self service platform sg"
      egress_all  = true
      ingress = {
-       from-alb = { from_port = 8000, to_port = 8000, peer_sg = "alb" }
+       from-alb = { from_port = 8000, to_port = 8000, peer = "alb" }
      }
    }
 
    rds = {
      description = "env rds database"
      ingress = {
-      from-slfsvc  = {  from_port = 8000, to_port = 8000, peer_sg = "alb" }
-      from-grafana = {  from_port = 3000, to_port = 3000, peer_sg = "alb" }
+      from-slfsvc  = {  from_port = 8000, to_port = 8000, peer = "alb" }
+      from-grafana = {  from_port = 3000, to_port = 3000, peer = "alb" }
      }
    }
 

@@ -1,3 +1,9 @@
+variable "domain" {
+  description = "Domain name for the application"
+  type = string
+  default = "salientapps.com"
+}
+
 variable "cidr" {
   description = "CIDR block for the Dev VPC"
   type        = string
@@ -47,18 +53,18 @@ variable "security_groups" {
   type = map(
     object({
         description = string
-        ingress     = optional(list(object({
-            from_port   = number
-            to_port     = number
-            protocol    = string
-            cidr_blocks = list(string)
-        })),[])
-        egress      = optional(list(object({
-            from_port   = number
-            to_port     = number
-            protocol    = string
-            cidr_blocks = list(string)
-        })),[])
+        ingress     = optional(map(object({
+            from_port   = optional(number)
+            to_port     = optional(number)
+            protocol    = optional(string)
+            cidr_ipv4   = optional(string)
+        })),{})
+        egress      = optional(map(object({
+            from_port   = optional(number)
+            to_port     = optional(number)
+            protocol    = optional(string)
+            cidr_ipv4   = optional(string)
+        })),{})
         tags        = optional(map(string),{})
     })
   )

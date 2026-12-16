@@ -5,7 +5,8 @@ data "aws_availability_zones" "available"{
 }
 
 locals {
-  prefix = "${var.svcname}-${var.environment}"
+  name  = regex("^[^.]+", var.domain)
+  prefix = "${local.name}-${var.environment}"
   max_azs = 4
 
   tags = merge(var.tags, {
@@ -55,7 +56,7 @@ resource "aws_vpc" "this" {
 
 resource "aws_internet_gateway" "this" {
   depends_on = [ aws_vpc.this ]
-  count      = anytrue([for t in values(var.subnet_tiers) : t.internet == "igw" ? 1 : 0])
+  count      = anytrue([for t in values(var.subnet_tiers) : t.internet == "igw"]) ? 1 : 0
   vpc_id     = aws_vpc.this.id
 
   tags = merge(local.tags, { Name = local.prefix})
@@ -71,7 +72,7 @@ resource "aws_eip" "nat" {
 resource "aws_nat_gateway" "this" {
   depends_on = [ aws_internet_gateway.this ]
 
-  for_each = toset(local.nat_azs)
+  for_each      = toset(local.nat_azs)
   allocation_id = aws_eip.nat[each.key].id
   subnet_id     = aws_subnet.this["${var.nat_tier}-${each.key}"].id
 
@@ -105,7 +106,7 @@ resource "aws_route_table" "this" {
 resource "aws_route_table_association" "this" {
   for_each       = aws_subnet.this
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.public.id
+  route_table_id = aws_route_table.this[each.key].id
 }
 
 /* security groups and rules */
@@ -131,7 +132,9 @@ resource "aws_vpc_security_group_ingress_rule" "this" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "this_https" {
-  security_group_id = aws_security_group.this.id
+  for_each = local.sg_ingress
+
+  security_group_id = aws_security_group.this[each.key].id
   from_port         = 443
   to_port           = 443
   ip_protocol          = "tcp"
@@ -139,7 +142,9 @@ resource "aws_vpc_security_group_ingress_rule" "this_https" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "this" {
-  security_group_id        = aws_security_group.this.id
+  for_each = local.sg_egress
+  
+  security_group_id        = aws_security_group.this[each.key].id
   from_port                = 0
   to_port                  = 0
   ip_protocol              = "-1"

@@ -1,10 +1,4 @@
 
-variable "appdomain" {
-  description = "Domain name for the application"
-  type = string
-  default = "salientapps.com"
-}
-
 variable "environment" {
   description = "Deployment environment"
   type        = string
