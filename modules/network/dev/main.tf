@@ -1,3 +1,9 @@
+
+provider "aws" {
+  region = "us-east-1"
+  profile = "devops"
+}
+
 /* --- Public facing ec2 and subnet for static corp site --- */
 
 data "aws_availability_zones" "available"{
@@ -125,28 +131,31 @@ resource "aws_vpc_security_group_ingress_rule" "this" {
   for_each = local.sg_ingress
 
   security_group_id        = aws_security_group.this[each.value.sgname].id
-  cidr_ipv4                = var.cidr
-  from_port                = 80
-  to_port                  = 80
-  ip_protocol                 = "tcp"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "this_https" {
-  for_each = local.sg_ingress
-
-  security_group_id = aws_security_group.this[each.key].id
-  from_port         = 443
-  to_port           = 443
-  ip_protocol          = "tcp"
-  cidr_ipv4 = var.cidr
+  cidr_ipv4                = each.value.cidr_ipv4
+  from_port                = each.value.from_port
+  to_port                  = each.value.to_port
+  ip_protocol              = each.value.protocol
+  referenced_security_group_id = ( 
+     each.value.self ? aws_security_group.this[each.value.sgname].id : 
+     each.value.peer != null ? aws_security_group.this[each.value.peer].id : [each.value.peer].id
+  )
 }
 
 resource "aws_vpc_security_group_egress_rule" "this" {
   for_each = local.sg_egress
   
   security_group_id        = aws_security_group.this[each.key].id
-  from_port                = 0
-  to_port                  = 0
-  ip_protocol              = "-1"
-  cidr_ipv4                = var.cidr
+  from_port                = each.value.from_port
+  to_port                  = each.value.to_port
+  ip_protocol              = each.value.protocol
+  cidr_ipv4                = each.value.cidr_ipv4
+}
+
+resource "aws_vpc_security_group_egress_rule" "all" {
+  for_each = { for k, v in var.security_groups : k => v if v.egress_all  }
+
+  security_group_id = aws_security_group.this[each.key].id
+  description = "allow all outbound"
+  ip_protocol = -1
+  cidr_ipv4   = "0.0.0.0/0"
 }

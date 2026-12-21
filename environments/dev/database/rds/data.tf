@@ -1,7 +1,7 @@
 data terraform_remote_state "dev_vpc" {
     backend = "s3"
     config = {
-        bucket = "dev-terraform-state-586098609239" 
+        bucket = "dev-tf-state-910124594453-us-east-1-an" 
         key    = "dev/network/terraform.tfstate"
         region = "us-east-1"
     }

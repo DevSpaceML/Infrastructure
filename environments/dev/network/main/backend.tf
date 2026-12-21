@@ -1,6 +1,6 @@
 terraform {
   backend "s3" {
-    bucket = "dev-tf-state-488347380548"
+    bucket = "dev-tf-state-910124594453-us-east-1-an"
     key = "dev/network/main/terraform.tfstate"
     region = "us-east-1"
   }
