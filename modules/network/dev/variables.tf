@@ -53,17 +53,22 @@ variable "security_groups" {
   type = map(
     object({
         description = string
+        egress_all  = optional(bool, false)
         ingress     = optional(map(object({
             from_port   = optional(number)
             to_port     = optional(number)
-            protocol    = optional(string)
+            protocol    = optional(string, "tcp")
             cidr_ipv4   = optional(string)
+            peer        = optional(string)
+            self        = optional(bool, false)
         })),{})
         egress      = optional(map(object({
             from_port   = optional(number)
             to_port     = optional(number)
-            protocol    = optional(string)
+            protocol    = optional(string, "tcp")
             cidr_ipv4   = optional(string)
+            peer        = optional(string)
+            self        = optional(bool, false)
         })),{})
         tags        = optional(map(string),{})
     })

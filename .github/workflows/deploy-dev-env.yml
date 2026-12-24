@@ -1,6 +1,6 @@
 # =========================================================================================================================
 # -- Deploys main Dev infrastructure 
-# -- Resources: IAM, Network, ALB, Grafana ECS, EKS Self-Service, Platform Applications
+# -- Resources: Network, Certs, Cert Validation, IAM, ALB, DNS, Grafana ECS, EKS Self-Service
 # -- CNAME records in Cloudflare DNS for DEV environments
 # =========================================================================================================================
 name: Deploy Dev Environment

@@ -33,10 +33,10 @@ module "dev_network" {
   subnet_newbits = var.subnet_newbits
 
   subnet_tiers = {
-    public       = { index = 0, routing = "igw" }
-    data         = { index = 0, routing = "none" }
-    slfsvc       = { index = 2, routing = "nat" }
-    grafana      = { index = 3, routing = "nat" }
+    public       = { index  = 0, routing = "igw" }
+    data         = { index  = 1, routing = "none" }
+    slfsvc       = { index  = 2, routing = "nat" }
+    grafana      = { index  = 3, routing = "nat" }
   }
 
   security_groups = {
@@ -61,7 +61,7 @@ module "dev_network" {
       description = "grafana ECS"
       egress_all  = true
       ingress = {
-        from-alb = { from_port = 8000, to_port = 8000, peer = "alb" }
+        from-alb = { from_port = 3000, to_port = 3000, peer = "alb" }
       }
     }
 
@@ -76,8 +76,8 @@ module "dev_network" {
    rds = {
      description = "env rds database"
      ingress = {
-      from-slfsvc  = {  from_port = 8000, to_port = 8000, peer = "alb" }
-      from-grafana = {  from_port = 3000, to_port = 3000, peer = "alb" }
+      from-slfsvc  = {  from_port = 5432, to_port = 5432, peer = "slfsvc" }
+      from-grafana = {  from_port = 5432, to_port = 5432, peer = "grafana" }
      }
    }
 

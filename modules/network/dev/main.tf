@@ -11,9 +11,9 @@ data "aws_availability_zones" "available"{
 }
 
 locals {
-  name  = regex("^[^.]+", var.domain)
-  prefix = "${local.name}-${var.environment}"
-  max_azs = 4
+  name    = regex("^[^.]+", var.domain)
+  prefix  = "${local.name}-${var.environment}"
+  max_azs = 2
 
   tags = merge(var.tags, {
     Name        = "${local.prefix}"
@@ -28,7 +28,7 @@ locals {
         for i, az in local.azs: "${tiername}-${az}" => {
           tier = tiername
           az   = az
-          internet = t.internet
+          internet = t.routing
           tags = t.tags
           cidr = cidrsubnet(var.cidr, var.subnet_newbits, t.index*local.max_azs + i)
         }
@@ -36,19 +36,19 @@ locals {
     ]...)
 
    /* NAT AZs */ 
-   nat_azs = var.nat_mode == "single" ? local.azs: (var.nat_mode == "single" ? [local.azs[0]] : [])
+   nat_azs = var.nat_mode == "per_az" ? local.azs : (var.nat_mode == "single" ? [local.azs[0]] : [])
 
    sg_ingress = merge([
-     for sgname, sgcfg in var.security_groups: {
-       for k,r in sgcfg.ingress : "${sgname}-${k}" => merge(r, {sgname = sgname})
+     for sgname, sg in var.security_groups: {
+       for k,r in sg.ingress : "${sgname}-${k}" => merge(r, {sgname = sgname})
      }
-   ])
+   ]...)
 
    sg_egress = merge([
-      for sgname, sgcfg in var.security_groups: {
-        for k,r in sgcfg.egress : "${sgname}-${k}" => merge(r, {sgname = sgname})
+      for sgname, sg in var.security_groups: {
+        for k,r in sg.egress : "${sgname}-${k}" => merge(r, {sgname = sgname})
       }
-    ])
+    ]...)
 
 }
 
@@ -62,17 +62,17 @@ resource "aws_vpc" "this" {
 
 resource "aws_internet_gateway" "this" {
   depends_on = [ aws_vpc.this ]
-  count      = anytrue([for t in values(var.subnet_tiers) : t.internet == "igw"]) ? 1 : 0
+  count      = anytrue([for t in values(var.subnet_tiers) : t.routing == "igw"]) ? 1 : 0
   vpc_id     = aws_vpc.this.id
 
-  tags = merge(local.tags, { Name = local.prefix})
+  tags = merge(local.tags, { Name = local.name})
 }
 
 resource "aws_eip" "nat" {
   for_each = toset(local.nat_azs)
   domain = "vpc"
 
-  tags   = merge(local.tags, { Name = "${local.prefix}-nat-${each.key}" })
+  tags   = merge(local.tags, { Name = "${local.name}-nat-${each.key}" })
 }
 
 resource "aws_nat_gateway" "this" {
@@ -82,7 +82,7 @@ resource "aws_nat_gateway" "this" {
   allocation_id = aws_eip.nat[each.key].id
   subnet_id     = aws_subnet.this["${var.nat_tier}-${each.key}"].id
 
-  tags = merge(local.tags, { Name = "${local.prefix}-nat-${each.key}" })
+  tags = merge(local.tags, { Name = "${local.name}-nat-${each.key}" })
 }
 
 # --- subnets and routing --- #
@@ -95,7 +95,7 @@ resource "aws_subnet" "this" {
   map_public_ip_on_launch = false
 
   tags = merge(local.tags, each.value.tags, {
-     Name = "${local.prefix}-${each.key}"
+     Name = "${local.name}-${each.key}"
     })
 }
 
@@ -104,7 +104,7 @@ resource "aws_route_table" "this" {
   vpc_id = aws_vpc.this.id
 
   tags =  merge( local.tags, {
-    Name = "${local.prefix}-${each.key}"
+    Name = "${local.name}-${each.key}"
     Tier = each.value.tier
   })
 }
@@ -120,42 +120,48 @@ resource "aws_route_table_association" "this" {
 resource "aws_security_group" "this" {
   for_each = var.security_groups
   
-  name = "${local.prefix}-${each.key}"
+  name        = "${local.name}-${each.key}"
   vpc_id      = aws_vpc.this.id
   description = each.value.description
 
-  tags = merge(local.tags, { Name = "${local.prefix}-${each.key}" })
+  tags = merge(local.tags, { Name = "${local.name}-${each.key}" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "this" {
   for_each = local.sg_ingress
 
-  security_group_id        = aws_security_group.this[each.value.sgname].id
-  cidr_ipv4                = each.value.cidr_ipv4
-  from_port                = each.value.from_port
-  to_port                  = each.value.to_port
-  ip_protocol              = each.value.protocol
-  referenced_security_group_id = ( 
-     each.value.self ? aws_security_group.this[each.value.sgname].id : 
-     each.value.peer != null ? aws_security_group.this[each.value.peer].id : [each.value.peer].id
+  security_group_id = aws_security_group.this[each.value.sgname].id
+  cidr_ipv4         = try(each.value.cidr_ipv4, null)
+  from_port         = each.value.from_port
+  to_port           = each.value.to_port
+  ip_protocol       = each.value.protocol
+  referenced_security_group_id = (
+    try(each.value.self == true, false) ? aws_security_group.this[each.value.sgname].id :
+    try(each.value.peer != null, false) ? aws_security_group.this[each.value.peer].id :
+    null
   )
 }
 
 resource "aws_vpc_security_group_egress_rule" "this" {
   for_each = local.sg_egress
   
-  security_group_id        = aws_security_group.this[each.key].id
+  security_group_id        = aws_security_group.this[each.value.sgname].id
   from_port                = each.value.from_port
   to_port                  = each.value.to_port
   ip_protocol              = each.value.protocol
-  cidr_ipv4                = each.value.cidr_ipv4
+  cidr_ipv4                = try(each.value.cidr_ipv4, null)
+  referenced_security_group_id = (
+    try(each.value.self == true, false) ? aws_security_group.this[each.value.sgname].id :
+    try(each.value.peer != null, false) ? aws_security_group.this[each.value.peer].id :
+    null
+  )
 }
 
 resource "aws_vpc_security_group_egress_rule" "all" {
   for_each = { for k, v in var.security_groups : k => v if v.egress_all  }
 
   security_group_id = aws_security_group.this[each.key].id
-  description = "allow all outbound"
-  ip_protocol = -1
-  cidr_ipv4   = "0.0.0.0/0"
+  description       = "allow all outbound"
+  ip_protocol       = -1
+  cidr_ipv4         = "0.0.0.0/0"
 }
