@@ -1,0 +1,72 @@
+# =========================================================================================================================
+# -- Deploys main Dev infrastructure 
+# -- Resources: Network, Certs, Cert Validation, IAM, ALB, DNS, Grafana ECS, EKS Self-Service
+# -- CNAME records in Cloudflare DNS for DEV environments
+# =========================================================================================================================
+
+name: Deploy Dev Environment
+on:
+  push:
+    branches: dev
+    paths: ['infrastructure/environments/dev/**']
+  workflow_dispatch:
+    inputs:
+      region:
+        description: 'Deployment region'
+        type: choice
+        options: [us-east-1, us-east-2, us-west-1]
+        required: true  
+      dry-run:
+        type: boolean
+        default: false  
+env:
+  TF_VERSION: "1.17.0"
+  AWS_REGION: ${{ github.event.inputs.region }}
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy-foundation:
+    name: dev-foundation
+    runs-on: ubuntu-latest
+    
+    steps:  
+      - name: checkout-code
+        uses: actions/checkout@v4
+            
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::910124594453:role/gh_actions
+          role-session-name: GitHub-Actions-OIDC-Session
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: false
+      
+      - name: Prepare Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        working-directory: ./environments/dev
+        run: |
+              terraform init -upgrade
+      
+      - name: Terraform Validate
+        working-directory: ./environments/dev
+        run: terraform validate 
+
+      - name: Terraform Plan
+        working-directory: ./environments/dev
+        run: |
+          terraform plan -out=foundation_tfplan
+          terraform show -json foundation_tfplan > foundation_tfplan.json
+          cat foundation_tfplan.json
+
+      - name: Terraform Apply
+        if: ${{ github.event.inputs.dry-run == 'false' }} 
+        working-directory: ./environments/dev
+        run: |
+          terraform apply -auto-approve foundation_tfplan    
