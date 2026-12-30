@@ -5,14 +5,15 @@ data "aws_alb" "this" {
   arn = var.alb_arn
 }
 
-locals {
-  tgname = "tg-${var.appname}"
-  tgport = var.app_port
+data "aws_ecr_repository" "this" {
+  for_each = var.fargate
+  name     = each.value.repo
 }
 
 /* CloudWatch Log group fargate application */
 resource "aws_cloudwatch_log_group" "this" {
-  name              = "/ecs/${var.appname}"
+  for_each          = var.fargate 
+  name              = "/ecs/${each.value.appname}"
   retention_in_days = 14
 }
 
@@ -52,7 +53,7 @@ data "aws_iam_policy_document" "ecs_execution_permissions" {
       "ecr:GetDownloadUrlForLayer",
       "ecr:BatchGetImage",
     ]
-    resources = [data.ecr_repository.this.arn]
+    resources = [data.ecr_repository.this[each.key].arn]
   }
 
   statement {
@@ -65,8 +66,8 @@ data "aws_iam_policy_document" "ecs_execution_permissions" {
       "logs:DescribeLogStreams",
       "logs:DescribeLogGroups",
     ]
-    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs}/${var.appname}:*",
-                 "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${var.appname}:log-stream:*"]
+    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${each.value.appname}:*",
+                 "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${each.value.appname}:log-stream:*"]
   }
 }
 
@@ -93,24 +94,28 @@ data "aws_iam_policy_document" "ecs_task_permissions" {
 
 # IAM roles for ECS tasks and execution
 resource "aws_iam_role" "ecs_exec_role" {
-  name = "${var.appname}-execution-role"
+  for_each           = var.fargate
+  name               = "${each.value.appname}-execution-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_execution_permissions.json
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_exec_managed_policy" {
+  for_each   = var.fargate
   role       = aws_iam_role.ecs_exec_role.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
 resource "aws_iam_role" "ecs_task_role" {
-  name = "${var.appname}-task-role"
+  for_each = var.fargate
+  name = "${each.value.appname}-task-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_task_trust.json  
 }
 
 resource "aws_iam_role_policy" "ecs_task_policy" {
-  name = "${var.appname}-task-policy"
-  role = aws_iam_role.ecs_task_role.id
-  policy = data.aws_iam_policy_document.ecs_task_permissions.json
+  for_each = var.fargate
+  name     = "${each.value.appname}-task-policy"
+  role     = aws_iam_role.ecs_task_role[each.key].id
+  policy   = data.aws_iam_policy_document.ecs_task_permissions.json
 }
 
 # ------------------------------------------------------- #
@@ -118,7 +123,8 @@ resource "aws_iam_role_policy" "ecs_task_policy" {
 /* ECS Cluster and Tasks */
 
 resource "aws_ecs_cluster" "this" {
-  name = "${var.appname}-ecs"
+  for_each = var.fargate
+  name     = "${each.value.appname}-ecs"
 
   setting {
     name  = "containerInsights"
@@ -126,30 +132,47 @@ resource "aws_ecs_cluster" "this" {
   }
 }
 
-/* Routing - Target Groups, Listers, Listener-Rules */
+/* Routing - Target Groups, Listeners, Listener-Rules */
 
 resource "aws_alb_target_group" "this" {
-  name     = local.tgname
-  port     = local.tgport
-  protocol = var.protocol
+  for_each = var.fargate
+  name     = "tg-${var.env}-${each.value.appname}"
+  port     = each.value.port
+  protocol = each.value.protocol
   vpc_id   = var.vpc_id
+}
+
+resource "aws_lb_lister_rule" "app" {
+  for_each = var.fargate
+
+  listener = var.listener_arn
+
+  action {
+    type = "forward"
+    target_group_arn = aws_lb_target_group.app[each.key].arn
+  }
+
+  condition {
+    host_header {
+      values = [each.value.host_url]
+    }
+  }
 }
 
 /* Task Definition */
 
 resource "aws_ecs_task_definition" "this" {
-  depends_on = [
-    aws_cloudwatch_log_group.this.name,
-    aws_iam_role_policy_attachment.ecs_exec_managed_policy,
-  ]
+  for_each = var.fargate
 
-  family                   = "${var.appname}-app"
+  depends_on = [aws_cloudwatch_log_group.this, aws_iam_role_policy.ecs_exec_policy]
+
+  family                   = "${each.value.appname}-app"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
   memory                   = "1024"
-  execution_role_arn       = aws_iam_role.ecs_exec_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  execution_role_arn       = aws_iam_role.ecs_exec_role[each.key].arn
+  task_role_arn            = aws_iam_role.ecs_task_role[each.key].arn
 
   runtime_platform {
     cpu_architecture        = "ARM64"
@@ -158,16 +181,16 @@ resource "aws_ecs_task_definition" "this" {
 
   container_definitions = jsonencode([
     {
-      name      = "${var.appname}-app"
-      image     = "${var.repo}"
-      essential = true
-      portMappings = [{ containerPort = 80, protocol = "tcp" }]
+      name         = "${each.value.appname}-app"
+      image        = "${data.aws_ecr_repository.this[each.key].repository_url}:${each.value.image_tag}"
+      essential    = true
+      portMappings = [{ containerPort = each.value.port, protocol = "tcp" }]
       logConfiguration = {
         logDriver = "awslogs"
         options = {
-          awslogs-group         = aws_cloudwatch_log_group.this.name
+          awslogs-group         = aws_cloudwatch_log_group.this[each.key].name
           awslogs-region        = var.aws_region
-          awslogs-stream-prefix = "${var.appname}-app"
+          awslogs-stream-prefix = "${each.value.appname}-app"
         }
       }
     }
@@ -175,23 +198,25 @@ resource "aws_ecs_task_definition" "this" {
 }
 
 resource "aws_ecs_service" "this" {
-  name            = "${var.appname}-service"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.this.arn
+  for_each        = var.fargate
+
+  name            = "${each.value.appname}-service"
+  cluster         = aws_ecs_cluster.this[each.key].id
+  task_definition = aws_ecs_task_definition.this[each.key].arn
   desired_count   = 1
   launch_type     = "FARGATE"
   enable_execute_command = true
 
   network_configuration {
-    subnets         = var.private_ecs_subnet_ids
-    security_groups = [var.ecs_security_group_id]
+    subnets          = each.value.subnet_id_list
+    security_groups  = [each.value.security_group_id]
     assign_public_ip = false
   }
 
   load_balancer {
-    target_group_arn = aws_alb_target_group.this.arn
-    container_name   = "${var.appname}-app"
-    container_port   = 80
+    target_group_arn = aws_alb_target_group.this[each.key].arn
+    container_name   = "${each.value.appname}-app"
+    container_port   = each.value.port
   }
 
 }

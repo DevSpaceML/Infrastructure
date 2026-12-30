@@ -1,8 +1,8 @@
-output "dev_alb_dns_name" {
+output "alb_dns_name" {
   value = module.dev-alb.dev_alb_dns_name
 }
 
-output "dev_alb_arn" {
+output "alb_arn" {
   value = module.dev-alb.dev_alb_arn
 }
 

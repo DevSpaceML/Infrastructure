@@ -109,7 +109,17 @@ module "dns" {
   domain_names = module.certs.domain_names
 }
 
-
 module "iam" {
-  source = "../../../../modules/security/iam/dev"
+  source = "../../modules/security/iam/dev"
+}
+
+module "ecs_fargate" {
+  source                 = "../../modules/compute/fargate"
+  aws_region             = var.region
+  appname                = var.appname
+  host_url               = var.host_url
+  alb_arn                = module.alb.alb_arn
+  ecs_security_group_id  = module.network.ecs_security_group_id
+  private_ecs_subnet_ids = module.network.network.private_ecs_subnet_id_list
+  target_group_arn       = module.alb.ecs_slfsvc_tg_arn
 }
