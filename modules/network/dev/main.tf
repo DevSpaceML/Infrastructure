@@ -55,16 +55,16 @@ locals {
 /* --- Shared Resources --- */
 
 resource "aws_vpc" "this" {
-  cidr_block = var.cidr
+  cidr_block           = var.cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
 }
 
 resource "aws_internet_gateway" "this" {
   depends_on = [ aws_vpc.this ]
-  count      = anytrue([for t in values(var.subnet_tiers) : t.routing == "igw"]) ? 1 : 0
-  vpc_id     = aws_vpc.this.id
 
+  count      = anytrue([for t in values(var.subnet_tiers) : t.routing == "igw"]) ? 1 : 0
+  vpc_id     = aws_vpc.this.i
   tags = merge(local.tags, { Name = local.name})
 }
 

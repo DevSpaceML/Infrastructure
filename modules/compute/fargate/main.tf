@@ -136,6 +136,7 @@ resource "aws_ecs_cluster" "this" {
 
 resource "aws_alb_target_group" "this" {
   for_each = var.fargate
+  
   name     = "tg-${var.env}-${each.value.appname}"
   port     = each.value.port
   protocol = each.value.protocol

@@ -1,14 +1,14 @@
-output "dev_alb_dns_name" {
+output "alb_dns_name" {
   description = "DNS name for dev ALB"
   value = aws_lb.dev_alb.dns_name
 }
 
-output "dev_alb_arn" {
+output "alb_arn" {
   description = "arn of alb"
   value = aws_lb.dev_alb.arn
 }
 
-output "ecs_slfsvc_tg_arn" {
-  description = "ARN of the AWS ALB target group"
-  value       = aws_alb_target_group.ecs-slfsvc-tg.arn
+output "aws_lb_listener_arn" {
+  description = "arn of https listener"
+  value = aws_lb_listener.https.arn
 }

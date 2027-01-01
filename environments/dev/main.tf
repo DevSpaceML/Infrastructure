@@ -22,6 +22,18 @@ provider "aws" {
 
 provider "cloudflare" {}
 
+/* sort output variables */
+locals {
+  sec_grps          = module.network.security_groups
+  grafana_to_port   = one(local.sec_grps.grafana.ingress).to_port
+  grafana_from_port = one(local.sec_grps.grafana.ingress).from_port
+  grafana_protocol  = one(local.sec_grps.grafana.ingress).protocol
+
+  slfsvc_to_port    = one(local.sec_grps.slfsvc.ingress).to_port
+  slfsvc_from_port  = one(local.sec_grps.slfsvc.ingress).from_port
+  slfsvc_protocol   = one(local.sec_grps.slfsvc.ingress).protocol
+}
+
 module "network" {
   source         = "../../modules/network/dev"
   environment    = var.environment
@@ -116,10 +128,23 @@ module "iam" {
 module "ecs_fargate" {
   source                 = "../../modules/compute/fargate"
   aws_region             = var.region
-  appname                = var.appname
-  host_url               = var.host_url
+  env                    = var.environment
+  vpc_id                 = module.network.vpc_id
+  listener_arn           = module.alb.aws_lb_listener_arn
   alb_arn                = module.alb.alb_arn
-  ecs_security_group_id  = module.network.ecs_security_group_id
-  private_ecs_subnet_ids = module.network.network.private_ecs_subnet_id_list
-  target_group_arn       = module.alb.ecs_slfsvc_tg_arn
+  fargate = {
+    slfsvc = {
+      appname  = var.appname
+      host_url = 
+      repo     = 
+      port     = locals.slfsvc_to_port
+      alb_arn  = module.alb.alb_arn
+      protocol =
+      subnet_id_list    = module.network.subnet_id_list
+      security_group_id = sec_grp_list.slfsvc
+    }
+    grafana = {
+
+    }
+  }
 }
